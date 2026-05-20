@@ -7,7 +7,6 @@ import javazoom.jl.player.Player;
 
 import java.nio.file.*;
 
-import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
 
 /**
@@ -37,7 +36,7 @@ public class MP3Player {
      * Construit une nouvelle instance de MP3Player.
      * 
      * Initialise le lecteur avec le canal cible et charge la liste de présélections
-     * à partir du répertoire "assets/preset_playlist".
+     * à partir du répertoire "assets/download/playlist".
      *
      * @param channel le canal Discord où la commande du bot a été envoyée
      */
@@ -46,10 +45,10 @@ public class MP3Player {
 
         try {
 
-            Path presetDir = Paths.get("assets/preset_playlist");
+            Path presetDir = Paths.get("assets/download/playlist");
             Files.list(presetDir)
                 .filter(Files::isRegularFile)
-                .map(p -> "assets/preset_playlist/" + p.getFileName().toString())
+                .map(p -> "assets/download/playlist/" + p.getFileName().toString())
                 .forEach(presetlist::add);
                 Collections.reverse(presetlist);
         } catch (java.io.IOException e) {
@@ -79,19 +78,30 @@ public class MP3Player {
     }
 
     /**
-     * Arrête la lecture audio en cours.
-     * <p>
-     * Ferme le lecteur et met à jour les états de lecture.
-     * NE MARCHE PAS POUR L'INSTANT TODO
+     * Arrête la lecture audio en cours et vide la playlist.
      */
-    public synchronized void stop() {
+    public void stop() {
+        playing = false;
+        playingPreset = false;
+        playingList = false;
+        playlist.clear();
         if (player != null) {
             player.close();
         }
-        playing = false;
-        playingPreset = false;
     }
 
+    private String getDisplayName(String path) {
+        String displayName = path;
+        if (displayName.startsWith("assets/download/")) {
+            displayName = displayName.substring("assets/download/".length());
+        } else if (displayName.startsWith("assets/download/playlist/")) {
+            displayName = displayName.substring("assets/download/playlist/".length());
+        }
+        if (displayName.endsWith(".mp3")) {
+            displayName = displayName.substring(0, displayName.length() - 4);
+        }
+        return displayName;
+    }
 
     /**
      * Joue tous les fichiers de la liste de lecture participative dans un thread séparé.
@@ -105,9 +115,10 @@ public class MP3Player {
         Thread playbackThread = new Thread(() -> {
             while ((!playlist.isEmpty()) && (playing == true)) {
                 String current = playlist.get(0);  // ← Move this INSIDE the loop
-                channel.sendMessage(current + " is now playing").queue();
+                String displayName = getDisplayName(current);
+                channel.sendMessage(displayName + " is now playing").queue();
                 play(current);
-                playlist.remove(0);  // ← Remove by index, more reliable
+                if (!playlist.isEmpty()) playlist.remove(0);
                 
                 // Run cleanup after song finishes
                 try {
@@ -137,7 +148,8 @@ public class MP3Player {
                     int index = 0;
                     while (index < presetlist.size() & playingPreset == true) {
                         String track = presetlist.get(index);
-                        channel.sendMessage(track + " is now playing").queue();
+                        String displayName = getDisplayName(track);
+                        channel.sendMessage(displayName + " is now playing").queue();
                         play(track);
                         index++;
                     }
@@ -146,6 +158,15 @@ public class MP3Player {
                 playbackThread.setPriority(Thread.MAX_PRIORITY); // Give audio thread highest priority
                 playbackThread.start();
     }
+
+    public void skip() {
+        if (player != null) {
+            player.close();
+        }
+    }
+
+    
+
 
     /**
      * Ajoute un fichier à la liste de lecture.

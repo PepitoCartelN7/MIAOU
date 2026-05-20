@@ -165,9 +165,10 @@ public class Bot extends ListenerAdapter {
 	private void Help(MessageReceivedEvent event) {
 		StringBuilder helpMessage = new StringBuilder("### __Miaou : (Les commandes disponibles sont:)__\n\n");
 
-		// On choppe toutes les commandes
-		List<Method> commandMethods = Arrays.stream(this.getClass().getDeclaredMethods())
-				.filter(method -> method.isAnnotationPresent(Command.class))
+// On choppe toutes les commandes (sans la commande ping)
+        List<Method> commandMethods = Arrays.stream(this.getClass().getDeclaredMethods())
+                .filter(method -> method.isAnnotationPresent(Command.class))
+                .filter(method -> !method.getName().equalsIgnoreCase("ping"))
 				// J'ai rarement écrit un filtre aussi bullshit mais putain c'est beau
 				.sorted((m1, m2) -> {
 					// Put Help first, then sort alphabetically
@@ -251,7 +252,7 @@ public class Bot extends ListenerAdapter {
 		MessageChannel channel = event.getChannel();
 
     
-        if (player == null || player.getPlayList().isEmpty()) {
+        if (player == null && player.getPlayList().isEmpty()) {
             channel.sendMessage("The playlist is empty.").queue();
             return;
         }
@@ -320,11 +321,42 @@ public class Bot extends ListenerAdapter {
                 return;
             }
 
+            download_queue.clear();
             player.stop();
-			player.setPlayingList(false);
-			player.setPlayingPreset(false);
 			channel.sendMessage("Music stopped").queue();
 
+	}
+
+	@Command(description = "Passe a la chanson suivante")
+	private void Skip(MessageReceivedEvent event, String[] args) {
+		MessageChannel channel = event.getChannel();
+
+		if (player == null && (!player.isPlaying() && !player.isPlayingPreset())) {
+			channel.sendMessage("Pas de musique en cours").queue();
+			return;
+		}
+
+		player.skip();
+		channel.sendMessage("Miaou ! Chanson suivante.").queue();
+
+	}
+
+	@Command(description = "Change la playlist préenregistrée")
+	private void SetPlayList(MessageReceivedEvent event, String[] args) {
+		MessageChannel channel = event.getChannel();
+
+	if ((player != null && (player.isPlaying() || player.isPlayingPreset()))
+	        || !download_queue.isEmpty()) {
+	    channel.sendMessage("Je ne peut télecharger une nouvelle playlist que lorsqu'il n'y a pas de musique entrain de jouer ou de se télecharger")
+	           .queue();
+	    return;
+	}
+
+		String playlistUrl = String.join(" ", args);
+		channel.sendMessage("Downloading...").queue();
+
+		download_queue.add(playlistUrl);
+		DownloadPlayList(channel);
 	}
 
 
@@ -347,7 +379,8 @@ public class Bot extends ListenerAdapter {
 
 
 					
-					String currentlast = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(projectRoot + "/src/tmp/last.tmp"))).trim();
+					// Clear last.tmp before download so success is detectable even for duplicate filenames
+					java.nio.file.Files.write(java.nio.file.Paths.get(projectRoot + "/src/tmp/last.tmp"), new byte[0]);
 				
 	                // Run from src directory to ensure relative paths work
 	                ProcessBuilder pb = new ProcessBuilder("bash", scriptPath, "-d", currentUrl);
@@ -369,19 +402,85 @@ public class Bot extends ListenerAdapter {
 
 					String newlast = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(projectRoot + "/src/tmp/last.tmp"))).trim();
 					
-	                if (exitCode == 0 && !(currentlast.equalsIgnoreCase(newlast))) {
-	                    String filename = new String(java.nio.file.Files.readAllBytes(
-	                        java.nio.file.Paths.get(projectRoot + "/src/tmp/last.tmp"))).trim();
+	                if (exitCode == 0 && !newlast.isEmpty()) {
 						
+	                    String filename = newlast;
 	                    if (!filename.isEmpty()) {
 	                        player.setPlayingList(true);
 	                        player.addToList("assets/download/" + filename);
-	                        channel.sendMessage(filename + " added to the playlist").queue();
+	                        String displayName = filename;
+	                        if (displayName.startsWith("assets/download/")) {
+	                            displayName = displayName.substring("assets/download/".length());
+	                        }
+	                        if (displayName.endsWith(".mp3")) {
+	                            displayName = displayName.substring(0, displayName.length() - 4);
+	                        }
+	                        channel.sendMessage(displayName + " added to the playlist").queue();
 						
 	                        if (!player.isPlaying()) {
 	                            player.play_list();
 	                        }
 	                    }
+	                } else {
+	                    channel.sendMessage("Failed to download the video. Please check the URL.").queue();
+	                }
+	            } catch (Exception e) {
+	                e.printStackTrace();
+	                channel.sendMessage("Error during download: " + e.getMessage()).queue();
+	            }
+	        }
+	        this.downloading = false;
+	    }).start();
+	}
+
+
+		/**
+	 * Traite la file de téléchargement en arrière-plan.
+	 * Lance un script de téléchargement pour chaque URL dans la file d'attente,
+	 * puis ajoute les fichiers téléchargés à la liste de lecture.
+	 * S'exécute dans un thread séparé.
+	 *
+	 * @param channel le canal Discord pour envoyer les notifications
+	 */
+	private void DownloadPlayList(MessageChannel channel) {
+	    new Thread(() -> {
+	        System.out.println("Le thread se lance");
+	        while (!download_queue.isEmpty()) {
+	            String currentUrl = download_queue.remove();
+	            try {
+	                String projectRoot = System.getProperty("user.dir");
+	                String scriptPath = new java.io.File(projectRoot, "src/miaoudeur.sh").getAbsolutePath();
+
+
+					
+					// Clear last.tmp before download so success is detectable even for duplicate filenames
+					java.nio.file.Files.write(java.nio.file.Paths.get(projectRoot + "/src/tmp/last.tmp"), new byte[0]);
+				
+	                // Run from src directory to ensure relative paths work
+	                ProcessBuilder pb = new ProcessBuilder("bash", scriptPath, "-p", currentUrl);
+	                pb.directory(new java.io.File(projectRoot, "src"));
+	                pb.redirectErrorStream(true);
+	                Process process = pb.start();
+				
+	                java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(process.getInputStream()));
+	                String line;
+	                while ((line = reader.readLine()) != null) {
+	                    System.out.println("[miaoudeur] " + line);
+	                }
+					
+	                int exitCode = process.waitFor();
+	                System.out.println("ExitCode : " + exitCode);
+					
+	                // Add a small delay to ensure file is fully written
+	                Thread.sleep(500);
+
+					String newlast = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(projectRoot + "/src/tmp/last.tmp"))).trim();
+					
+	                if (exitCode == 0 && !newlast.isEmpty()) {
+						
+	                    String filename = newlast;
+						channel.sendMessage("Playlist downloaded");
+
 	                } else {
 	                    channel.sendMessage("Failed to download the video. Please check the URL.").queue();
 	                }

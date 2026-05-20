@@ -1,6 +1,6 @@
 src_dir=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 
-python="$src_dir/../bin/python3"
+python="$src_dir/../bin/python3.12"
 yt_dl_tool="$src_dir/../bin/yt-dlp"
 path_dl="$src_dir/../assets/download"
 tmp="$src_dir/tmp"
@@ -21,33 +21,37 @@ function playlist() {
 	echo $(ls $playlist)
 	rm $tmp/$last ; touch $tmp/$last
 	rm $playlist/*.mp3
-	$yt_dl_tool -e $1 $args > $tmp/$list
+	$yt_dl_tool -e "$1" $args > $tmp/$list
 	if [[ -z $(cat $tmp/$list) ]] then
 		echo "Error trying to find the playlist!"
 		return
 	fi
 	index=1
-	cat $tmp/$list | while read LINE; do
+	while IFS= read -r LINE; do
 		#cleaning the name of the video to remove special character and replace space by _ .
 		name=${LINE//[^[:alnum:] ]/}
 		name=${name// /_}.mp3
 		name=${name//__/_}
+		output_file="$playlist/$name"
 		while true; do
-			ls $playlist > $tmp/$ls1
 			echo "Downloading music n°$index : $name"
-			$yt_dl_tool -t mp3 $1 -o $playlist/$name -I $index $args > $tmp/$stack; ls $playlist > $tmp/$ls2
-			((index++))
-			if [[ $(diff $tmp/$ls1 $tmp/$ls2) == *$name* ]] then
-				echo "Vid is downloaded here : $playlist/$name"
-				break
-			else
-				echo ${name:0:${#name}-5}
+			if ! $yt_dl_tool -t mp3 "$1" -o "$output_file" -I "$index" $args > "$tmp/$stack" 2>&1; then
+				echo "Download failed for $name. Full stack below or in $stack."
+				cat "$tmp/$stack"
+				continue
 			fi
-		done
-		echo $name >> $tmp/$last
-		rm $tmp/$ls1; rm $tmp/$ls2
-		rm $tmp/$stack
-	done
+			if [[ -f "$output_file" ]]; then
+				echo "Vid is downloaded here : $output_file"
+				break
+			fi
+			echo "Download command succeeded but target file was not found: $output_file"
+			cat "$tmp/$stack"
+			sleep 1
+		 done
+		echo "$name" >> $tmp/$last
+		rm -f "$tmp/$stack"
+		((index++))
+	done < "$tmp/$list"
 	echo "Whole playlist is downloaded"
 	echo "Exiting"
 	rm $tmp/$list
@@ -80,41 +84,45 @@ function init () {
 }
 
 function download () {
-	if [[ -z $2 ]]; then args=$common_args; else args="$common_args $2"; fi
-	echo "Downloading : $1"
-	ls $path_dl > $tmp/$ls1
-	#Récupération du nom de la vidéo grâce à yt-dlp -e.
-	name=$($python $yt_dl_tool -e $1 $args --no-playlist ); echo $name
-	#-z $name vaut true si $name est vide i.e. il y a un problème.
-	if [[ -z $name ]] then
-		echo "Error trying to find the video!"
-		rm $tmp/$ls1
-		return
-	fi
-	#cleaning the name of the video to remove special character and replace space by _ .
-	name=${name//[^[:alnum:] ]/}
-	name=${name// /_}.mp3
-	name=${name//__/_}
-	#Finally, the proper downloading of the video music.
-	$python $yt_dl_tool -t mp3 $1 -o $path_dl/$name $args --no-playlist > $tmp/$stack ; echo "Download finished."
-	#Verifying that everything worked as intended
-	ls $path_dl > $tmp/$ls2
-	if [[ $(diff $tmp/$ls1 $tmp/$ls2) == *$name* ]]; then
-		echo "Vid is downloaded here : $path_dl/$name"
-		echo $name >> $tmp/$buf
-		echo $name > $tmp/$last
-		rm $tmp/$ls1; rm $tmp/$ls2
-	else
-		echo "Something broke! Full stack below or in $stack ."
-		rm $tmp/$ls1; rm $tmp/$ls2
-		cat $tmp/$stack
-	fi
+    if [[ -z $2 ]]; then args=$common_args; else args="$common_args $2"; fi
+    echo "Downloading : $1"
+
+    name=$($python $yt_dl_tool -e "$1" $args --no-playlist)
+    echo "$name"
+
+    if [[ -z $name ]]; then
+        echo "Error trying to find the video!"
+        return 1
+    fi
+
+    name=${name//[^[:alnum:] ]/}
+    name=${name// /_}.mp3
+    name=${name//__/_}
+    output_file="$path_dl/$name"
+
+    if ! $python $yt_dl_tool -t mp3 "$1" -o "$output_file" $args --no-playlist > "$tmp/$stack" 2>&1; then
+        echo "Download failed. Full stack below or in $stack."
+        cat "$tmp/$stack"
+        return 1
+    fi
+
+    if [[ -f "$output_file" ]]; then
+        echo "Vid is downloaded here : $output_file"
+        echo "$name" >> "$tmp/$buf"
+        echo "$name" > "$tmp/$last"
+    else
+        echo "Download command succeeded but target file was not found."
+        echo "Full stack below or in $stack."
+        cat "$tmp/$stack"
+        return 1
+    fi
 }
 
 function clean() {
 	echo "Cleaning ..."
 	rm $path_dl/*.mp3
 	rm $tmp/*.tmp
+	touch $tmp/$last
 	touch $tmp/$buf
 	rm $playlist/*.mp3
 }
@@ -137,7 +145,7 @@ function remove-oldest() {
 	if [[ -z $old ]] then
 		echo "Nothing to remove"
 	else
-		rm -v $path_dl/$old
+		#rm -v $path_dl/$old  
 		cat $tmp/tampon.tmp > $tmp/$buf
 	fi
 	rm $tmp/tampon.tmp
