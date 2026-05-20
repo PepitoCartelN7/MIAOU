@@ -20,6 +20,7 @@ Executer les commandes suivantes dans le dossier MIAOU/MIAOU_Bot:
 - `bin/pip install gitpython`
 - `bin/pip install RPI.GPIO`
 - `bin/pip install yt-dlp`
+  
 2 - Dépendance de Java :
   
 Télécharger et ajouter les fichiers suivant dans MIAOU/MIAOU_Bot/lib/ (Maven/Gradle c'est pour les faibles).
