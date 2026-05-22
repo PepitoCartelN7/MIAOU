@@ -1,3 +1,19 @@
+//  Copyright (C) 2026  Louis-Clément Olivier, John Malkovitche, Tom Gutierrez, Laérian Bontinck
+
+//  This program is free software: you can redistribute it and/or modify
+//  it under the terms of the GNU General Public License as published by
+//  the Free Software Foundation, either version 3 of the License, or
+//  (at your option) any later version.
+
+//  This program is distributed in the hope that it will be useful,
+//  but WITHOUT ANY WARRANTY; without even the implied warranty of
+//  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+//  GNU General Public License for more details.
+
+//  You should have received a copy of the GNU General Public License
+//  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.util.*;
@@ -85,6 +101,7 @@ public class MP3Player {
         playingPreset = false;
         playingList = false;
         playlist.clear();
+        presetlist.clear();
         if (player != null) {
             player.close();
         }
@@ -110,13 +127,14 @@ public class MP3Player {
      * Exécute un script de nettoyage après chaque chanson.
      */
     public void play_list() {
+        setPlayingList(true);
         playing = true;
         
         Thread playbackThread = new Thread(() -> {
-            while ((!playlist.isEmpty()) && (playing == true)) {
+            while ((!playlist.isEmpty()) && playing) {
                 String current = playlist.get(0);  // ← Move this INSIDE the loop
                 String displayName = getDisplayName(current);
-                channel.sendMessage(displayName + " is now playing").queue();
+                channel.sendMessage("la musique en cours est :" + displayName).queue();
                 play(current);
                 if (!playlist.isEmpty()) playlist.remove(0);
                 
@@ -132,6 +150,15 @@ public class MP3Player {
                 }
             }
             playing = false;
+            try {
+                ProcessBuilder pb = new ProcessBuilder("bash", "./miaoudeur.sh", "-c");
+                pb.directory(new java.io.File(System.getProperty("user.dir"), "src"));
+                pb.redirectErrorStream(true);
+                Process process = pb.start();
+                process.waitFor();
+            } catch (Exception e) {
+                System.err.println("Error running cleanup command: " + e.getMessage());
+            }
         });
         playbackThread.setPriority(Thread.MAX_PRIORITY);
         playbackThread.start();
@@ -143,17 +170,18 @@ public class MP3Player {
      * Parcourt la liste préenregistrée et joue chaque fichier séquentiellement.
      */
     public void play_preset() {
-                playingPreset = true;
+                playing = true;
+                setPlayingPreset(true);
                 Thread playbackThread = new Thread(() -> {
-                    int index = 0;
-                    while (index < presetlist.size() & playingPreset == true) {
-                        String track = presetlist.get(index);
+                    while (!presetlist.isEmpty() && playingPreset) {
+                        String track = presetlist.get(0);
                         String displayName = getDisplayName(track);
-                        channel.sendMessage(displayName + " is now playing").queue();
+                        channel.sendMessage("La musique en cours est " + displayName).queue();
                         play(track);
-                        index++;
+                        if (!presetlist.isEmpty()) presetlist.remove(0);
                     }
-                    playingPreset = false;
+                    playing = false;
+                    setPlayingPreset(false);
                 });
                 playbackThread.setPriority(Thread.MAX_PRIORITY); // Give audio thread highest priority
                 playbackThread.start();
@@ -189,6 +217,44 @@ public class MP3Player {
 
     public ArrayList<String> getPlayList() {
         return playlist;
+    }
+
+    public void setPlayList(ArrayList<String> playlist) {
+        this.playlist = playlist;
+    }
+
+    /**
+     * Clears the playlist.
+     */
+    public void clearPlaylist() {
+        playlist.clear();
+    }
+
+    /**
+     * Clears the preset list.
+     */
+    public void reloadPresetList() {
+
+        presetlist.clear();
+        try {
+
+        Path presetDir = Paths.get("assets/download/playlist");
+        Files.list(presetDir)
+            .filter(Files::isRegularFile)
+            .map(p -> "assets/download/playlist/" + p.getFileName().toString())
+            .forEach(presetlist::add);
+            Collections.reverse(presetlist);
+        } catch (java.io.IOException e) {
+            System.out.println("Erreur quand on collecte les fichier de presetlist");
+        }
+    }
+
+    public ArrayList<String> getPresetList() {
+        return presetlist;
+    }
+
+    public void setPresetList(ArrayList<String> presetlist) {
+        this.presetlist = presetlist;
     }
 
 

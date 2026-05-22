@@ -1,3 +1,19 @@
+//  Copyright (C) 2026  Louis-Clément Olivier, John Malkovitche, Tom Gutierrez, Laérian Bontinck
+
+//  This program is free software: you can redistribute it and/or modify
+//  it under the terms of the GNU General Public License as published by
+//  the Free Software Foundation, either version 3 of the License, or
+//  (at your option) any later version.
+
+//  This program is distributed in the hope that it will be useful,
+//  but WITHOUT ANY WARRANTY; without even the implied warranty of
+//  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+//  GNU General Public License for more details.
+
+//  You should have received a copy of the GNU General Public License
+//  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent;
@@ -24,6 +40,7 @@ public class Bot extends ListenerAdapter {
 	
 	private MP3Player player;
 	private Queue<String> download_queue = new LinkedList<>();
+	private String to_download_playlist = new String();
 	private boolean downloading = false;
 	/**
 	 * Traite les messages reçus sur Discord.
@@ -171,11 +188,15 @@ public class Bot extends ListenerAdapter {
                 .filter(method -> !method.getName().equalsIgnoreCase("ping"))
 				// J'ai rarement écrit un filtre aussi bullshit mais putain c'est beau
 				.sorted((m1, m2) -> {
-					// Put Help first, then sort alphabetically
+					// Put Help first, then sort alphabetically, Credit at the end
 					if (m1.getName().equalsIgnoreCase("help"))
 						return -1;
 					if (m2.getName().equalsIgnoreCase("help"))
 						return 1;
+					if (m1.getName().equalsIgnoreCase("credit"))
+						return 1;
+					if (m2.getName().equalsIgnoreCase("credit"))
+						return -1;
 					return m1.getName().compareToIgnoreCase(m2.getName());
 				})
 				.toList();
@@ -219,18 +240,18 @@ public class Bot extends ListenerAdapter {
 	    }
 	
 	    if (player.isPlayingPreset()) {
-	        channel.sendMessage("preset list already running, run \"!miaou stop\" before running this command").queue();
-	        return;
+			player.stop();
 	    }
 	
 	    String youtubeUrl = String.join(" ", args);
-	    channel.sendMessage("Downloading...").queue();
+
+	    channel.sendMessage("Téléchargement...").queue();
 
 		download_queue.add(youtubeUrl);
 
 		if (downloading == false) {
 			downloading = true;
-			Download(channel);
+			Download(channel, event);
 		}
 	
 	}
@@ -251,31 +272,56 @@ public class Bot extends ListenerAdapter {
 
 		MessageChannel channel = event.getChannel();
 
-    
-        if (player == null && player.getPlayList().isEmpty()) {
-            channel.sendMessage("The playlist is empty.").queue();
+		
+        if (player == null || (player.getPlayList().isEmpty() && player.getPresetList().isEmpty())) {
+            channel.sendMessage("La liste de lecture est vide").queue();
             return;
         }
-    
-        ArrayList<String> playlist = player.getPlayList();
-    
-        StringBuilder sb = new StringBuilder("**Playlist:**\n\n");
-        for (int i = 0; i < playlist.size(); i++) {
-            String song = playlist.get(i);
-        
-            
-            song = song.replace("assets/", "").replace(".mp3","");
-        
-            if (i == 0) {
-                sb.append("▶ **Currently playing:** ").append(song).append("\n");
-            } else {
-                sb.append(i).append(". ").append(song).append("\n");
-            }
-        }
-    
-        channel.sendMessage(sb.toString()).queue();
-    
+
+		if (player.isPlayingList()) {
+		
+        	ArrayList<String> playlist = player.getPlayList();
+		
+        	StringBuilder sb = new StringBuilder("**Playlist:**\n\n");
+        	for (int i = 0; i < playlist.size(); i++) {
+        	    String song = playlist.get(i);
+			
+			
+        	    song = song.replace("assets/", "").replace(".mp3","");
+			
+        	    if (i == 0) {
+        	        sb.append("▶ **Currently playing:** ").append(song).append("\n");
+        	    } else {
+        	        sb.append(i).append(". ").append(song).append("\n");
+        	    }
+        	}
+		
+        	channel.sendMessage(sb.toString()).queue();
+		
+		} else if (player.isPlayingPreset()) {
+
+			ArrayList<String> presetlist = player.getPresetList();
+		
+        	StringBuilder sb = new StringBuilder("**Playlist:**\n\n");
+        	for (int i = 0; i < presetlist.size(); i++) {
+        	    String song = presetlist.get(i);
+			
+			
+        	    song = song.replace("assets/", "").replace(".mp3","");
+			
+        	    if (i == 0) {
+        	        sb.append("▶ **Currently playing:** ").append(song).append("\n");
+        	    } else {
+        	        sb.append(i).append(". ").append(song).append("\n");
+        	    }
+        	}
+		
+        	channel.sendMessage(sb.toString()).queue();
+		}
 	}
+    
+
+	
 
 	/**
 	 * Commande PreSetList - lance la liste de présélections préenregistrée.
@@ -289,14 +335,17 @@ public class Bot extends ListenerAdapter {
 	private void PreSetList(MessageReceivedEvent event, String[] args) {
 
             MessageChannel channel = event.getChannel();
+
             
             if (player == null) {
                 player = new MP3Player(channel);
             }
 
-            if (player.isPlayingPreset()) {
-                channel.sendMessage("participative list already running, run \"!miaou stop\" before running this command").queue();
-                return;
+			player.reloadPresetList();
+
+            if (player.isPlayingList()) {
+				player.stop();
+				player.clearPlaylist();
             }
 
 			player.setPlayingPreset(true);
@@ -317,16 +366,29 @@ public class Bot extends ListenerAdapter {
             MessageChannel channel = event.getChannel();
 
             if (player == null) {
-                channel.sendMessage("miaou not running").queue();
+                channel.sendMessage("Miaou ? Pas de musique en cours actuellement").queue();
                 return;
             }
 
+			if (!player.isPlaying()) {
+				channel.sendMessage("Miaou ? Pas de musique en cours actuellement").queue();
+                return;
+			}
+
             download_queue.clear();
             player.stop();
-			channel.sendMessage("Music stopped").queue();
+			channel.sendMessage("Musique arrêtée, Miaou :(").queue();
 
 	}
 
+
+	/**
+	 * Commande Skip - Passe a la chanson suivante.
+	 * Arrête la lecture de musique et la liste de lecture en cours.
+	 *
+	 * @param event l'événement du message reçu
+	 * @param args les arguments de la commande (non utilisés)
+	 */
 	@Command(description = "Passe a la chanson suivante")
 	private void Skip(MessageReceivedEvent event, String[] args) {
 		MessageChannel channel = event.getChannel();
@@ -341,22 +403,46 @@ public class Bot extends ListenerAdapter {
 
 	}
 
+	/**
+	 * Commande setPlayList - Supprime l'ancienne playlist et en télécharge une nouvelle.
+	 * Arrête la lecture de musique et la liste de lecture en cours.
+	 *
+	 * @param event l'événement du message reçu
+	 * @param args les arguments de la commande (non utilisés)
+	 */
 	@Command(description = "Change la playlist préenregistrée")
 	private void SetPlayList(MessageReceivedEvent event, String[] args) {
 		MessageChannel channel = event.getChannel();
 
-	if ((player != null && (player.isPlaying() || player.isPlayingPreset()))
-	        || !download_queue.isEmpty()) {
-	    channel.sendMessage("Je ne peut télecharger une nouvelle playlist que lorsqu'il n'y a pas de musique entrain de jouer ou de se télecharger")
-	           .queue();
-	    return;
-	}
+		if (player != null && player.isPlayingPreset()) {
+			Stop(event, args);
+			channel.sendMessage("Lecture de la liste préenregistrée arretée, relancez la après le téléchargement de la nouvelle liste").queue();
+		}
 
 		String playlistUrl = String.join(" ", args);
-		channel.sendMessage("Downloading...").queue();
+		channel.sendMessage("Téléchargement d'une nouvelle liste préenregistrée...").queue();
 
-		download_queue.add(playlistUrl);
-		DownloadPlayList(channel);
+
+
+		to_download_playlist = playlistUrl;
+		DownloadPlayList(channel, event);
+	}
+
+	/**
+	 * Envoie un message contenant les Crédits du software
+	 *
+	 * @param event l'événement du message reçu
+	 * @param args les arguments de la commande (non utilisés)
+	 */
+	@Command(description = "Crédits")
+	private void Credit(MessageReceivedEvent event, String[] args) {
+
+		MessageChannel channel = event.getChannel();
+		 
+    	 
+		channel.sendMessage("MIAOU (MIAOU Is An Orchestral Unifier) \nDéveloppé par Louis-Clément Olivier, Laérian Bontinck, Jean Pierre (John Malkovitche), Tom Guttierez. \nDéveloppé sous la license GNU GPL 3").queue();
+
+		
 	}
 
 
@@ -368,7 +454,7 @@ public class Bot extends ListenerAdapter {
 	 *
 	 * @param channel le canal Discord pour envoyer les notifications
 	 */
-	private void Download(MessageChannel channel) {
+	private void Download(MessageChannel channel, MessageReceivedEvent event) {
 	    new Thread(() -> {
 	        System.out.println("Le thread se lance");
 	        while (!download_queue.isEmpty()) {
@@ -415,18 +501,22 @@ public class Bot extends ListenerAdapter {
 	                        if (displayName.endsWith(".mp3")) {
 	                            displayName = displayName.substring(0, displayName.length() - 4);
 	                        }
-	                        channel.sendMessage(displayName + " added to the playlist").queue();
+	                        channel.sendMessage(displayName + " Ajouté a la liste de lecture !").queue();
 						
 	                        if (!player.isPlaying()) {
 	                            player.play_list();
 	                        }
 	                    }
 	                } else {
-	                    channel.sendMessage("Failed to download the video. Please check the URL.").queue();
+						  
+    					 
+	                    channel.sendMessage("Echec du téléchargement, vérifie bien l'URL. Si le problème persiste, fait une issue sur le github du projet ou bien contacte @eldercraft sur discord").queue();
 	                }
 	            } catch (Exception e) {
 	                e.printStackTrace();
-	                channel.sendMessage("Error during download: " + e.getMessage()).queue();
+					  
+    				 
+	                channel.sendMessage("Echec pendant le téléchargement: " + e.getMessage() + ". Si le problème persiste, faite une issue sur le github du projet ou bien contactez @eldercraft sur discord ").queue();
 	            }
 	        }
 	        this.downloading = false;
@@ -434,63 +524,64 @@ public class Bot extends ListenerAdapter {
 	}
 
 
-		/**
-	 * Traite la file de téléchargement en arrière-plan.
-	 * Lance un script de téléchargement pour chaque URL dans la file d'attente,
-	 * puis ajoute les fichiers téléchargés à la liste de lecture.
-	 * S'exécute dans un thread séparé.
-	 *
+	/**
+	 * Télecharge une playlist, qui sera maintenue sur la raspberry en local pour ne pas avoir a retélécharger a chaque fois
 	 * @param channel le canal Discord pour envoyer les notifications
-	 */
-	private void DownloadPlayList(MessageChannel channel) {
+	 */	private void DownloadPlayList(MessageChannel channel, MessageReceivedEvent event) {
 	    new Thread(() -> {
 	        System.out.println("Le thread se lance");
-	        while (!download_queue.isEmpty()) {
-	            String currentUrl = download_queue.remove();
-	            try {
-	                String projectRoot = System.getProperty("user.dir");
-	                String scriptPath = new java.io.File(projectRoot, "src/miaoudeur.sh").getAbsolutePath();
+	        String currentUrl = to_download_playlist;
+	        if (currentUrl == null || currentUrl.trim().isEmpty()) {
+	            channel.sendMessage("Aucune URL de playlist définie.").queue();
+	            this.downloading = false;
+	            return;
+	        }
+	        to_download_playlist = "";
+	        try {
+	            String projectRoot = System.getProperty("user.dir");
+	            String scriptPath = new java.io.File(projectRoot, "src/miaoudeur.sh").getAbsolutePath();
 
+	            // Clear last.tmp before download so success is detectable even for duplicate filenames
+	            java.nio.file.Files.write(java.nio.file.Paths.get(projectRoot + "/src/tmp/last.tmp"), new byte[0]);
 
-					
-					// Clear last.tmp before download so success is detectable even for duplicate filenames
-					java.nio.file.Files.write(java.nio.file.Paths.get(projectRoot + "/src/tmp/last.tmp"), new byte[0]);
-				
-	                // Run from src directory to ensure relative paths work
-	                ProcessBuilder pb = new ProcessBuilder("bash", scriptPath, "-p", currentUrl);
-	                pb.directory(new java.io.File(projectRoot, "src"));
-	                pb.redirectErrorStream(true);
-	                Process process = pb.start();
-				
-	                java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(process.getInputStream()));
-	                String line;
-	                while ((line = reader.readLine()) != null) {
-	                    System.out.println("[miaoudeur] " + line);
-	                }
-					
-	                int exitCode = process.waitFor();
-	                System.out.println("ExitCode : " + exitCode);
-					
-	                // Add a small delay to ensure file is fully written
-	                Thread.sleep(500);
+	            // Run from src directory to ensure relative paths work
+	            ProcessBuilder pb = new ProcessBuilder("bash", scriptPath, "-p", currentUrl);
+	            pb.directory(new java.io.File(projectRoot, "src"));
+	            pb.redirectErrorStream(true);
+	            Process process = pb.start();
 
-					String newlast = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(projectRoot + "/src/tmp/last.tmp"))).trim();
-					
-	                if (exitCode == 0 && !newlast.isEmpty()) {
-						
-	                    String filename = newlast;
-						channel.sendMessage("Playlist downloaded");
-
-	                } else {
-	                    channel.sendMessage("Failed to download the video. Please check the URL.").queue();
-	                }
-	            } catch (Exception e) {
-	                e.printStackTrace();
-	                channel.sendMessage("Error during download: " + e.getMessage()).queue();
+	            java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(process.getInputStream()));
+	            String line;
+	            while ((line = reader.readLine()) != null) {
+	                System.out.println("[miaoudeur] " + line);
 	            }
+
+	            int exitCode = process.waitFor();
+	            System.out.println("ExitCode : " + exitCode);
+
+	            // Add a small delay to ensure file is fully written
+	            Thread.sleep(500);
+
+	            String newlast = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(projectRoot + "/src/tmp/last.tmp"))).trim();
+
+	            if (exitCode == 0 && !newlast.isEmpty()) {
+	                String filename = newlast;
+	                channel.sendMessage("Playlist téléchargée").queue();
+
+	            } else {
+	                  
+    				 
+	                channel.sendMessage("Echec du téléchargement, vérifie bien l'URL. Si le problème persiste, fait une issue sur le github du projet ou bien contacte @eldercraft sur discord").queue();
+	            }
+	        } catch (Exception e) {
+	            e.printStackTrace();
+				  
+    			 
+	            channel.sendMessage("Echec pendant le téléchargement: " + e.getMessage() + ". Si le problème persiste, faite une issue sur le github du projet ou bien contactez @eldercraft sur discord ").queue();
 	        }
 	        this.downloading = false;
 	    }).start();
 	}
 }
+
 
