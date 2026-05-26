@@ -19,7 +19,7 @@
 
 src_dir=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 
-python="$src_dir/../bin/python3.12"
+python="$src_dir/../bin/python3"
 yt_dl_tool="$src_dir/../bin/yt-dlp"
 path_dl="$src_dir/../assets/download"
 tmp="$src_dir/tmp"
