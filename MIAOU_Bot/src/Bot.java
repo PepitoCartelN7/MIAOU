@@ -469,7 +469,7 @@ public class Bot extends ListenerAdapter {
 					java.nio.file.Files.write(java.nio.file.Paths.get(projectRoot + "/src/tmp/last.tmp"), new byte[0]);
 				
 	                // Run from src directory to ensure relative paths work
-	                ProcessBuilder pb = new ProcessBuilder("bash", scriptPath, "-d", currentUrl);
+	                ProcessBuilder pb = new ProcessBuilder("bash", scriptPath, "-d", currentUrl, "-m");
 	                pb.directory(new java.io.File(projectRoot, "src"));
 	                pb.redirectErrorStream(true);
 	                Process process = pb.start();
@@ -545,7 +545,7 @@ public class Bot extends ListenerAdapter {
 	            java.nio.file.Files.write(java.nio.file.Paths.get(projectRoot + "/src/tmp/last.tmp"), new byte[0]);
 
 	            // Run from src directory to ensure relative paths work
-	            ProcessBuilder pb = new ProcessBuilder("bash", scriptPath, "-p", currentUrl);
+	            ProcessBuilder pb = new ProcessBuilder("bash", scriptPath, "-p", currentUrl, "-m");
 	            pb.directory(new java.io.File(projectRoot, "src"));
 	            pb.redirectErrorStream(true);
 	            Process process = pb.start();
