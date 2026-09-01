@@ -468,20 +468,36 @@ public class Bot extends ListenerAdapter {
 					// Clear last.tmp before download so success is detectable even for duplicate filenames
 					java.nio.file.Files.write(java.nio.file.Paths.get(projectRoot + "/src/tmp/last.tmp"), new byte[0]);
 				
-	                // Run from src directory to ensure relative paths work
-	                ProcessBuilder pb = new ProcessBuilder("bash", scriptPath, "-d", currentUrl, "-m");
-	                pb.directory(new java.io.File(projectRoot, "src"));
-	                pb.redirectErrorStream(true);
-	                Process process = pb.start();
-				
-	                java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(process.getInputStream()));
-	                String line;
-	                while ((line = reader.readLine()) != null) {
-	                    System.out.println("[miaoudeur] " + line);
+	                // Run from src directory to ensure relative paths work.
+	                // Try without cookies first: cookies expire/get invalidated by YouTube
+	                // and would otherwise break every single download, not just age-restricted ones.
+	                int exitCode = -1;
+	                for (String[] extraArgs : new String[][] { {}, {"-m"} }) {
+	                    java.util.List<String> cmdList = new java.util.ArrayList<>();
+	                    cmdList.add("bash"); cmdList.add(scriptPath); cmdList.add("-d"); cmdList.add(currentUrl);
+	                    for (String a : extraArgs) cmdList.add(a);
+
+	                    ProcessBuilder pb = new ProcessBuilder(cmdList);
+	                    pb.directory(new java.io.File(projectRoot, "src"));
+	                    pb.redirectErrorStream(true);
+	                    Process process = pb.start();
+
+	                    java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(process.getInputStream()));
+	                    String line;
+	                    while ((line = reader.readLine()) != null) {
+	                        System.out.println("[miaoudeur] " + line);
+	                    }
+
+	                    exitCode = process.waitFor();
+	                    System.out.println("ExitCode : " + exitCode);
+
+	                    if (exitCode == 0) {
+	                        break;
+	                    }
+	                    if (extraArgs.length == 0) {
+	                        System.out.println("[miaoudeur] Retrying with cookies (-m) in case the video is age-restricted...");
+	                    }
 	                }
-					
-	                int exitCode = process.waitFor();
-	                System.out.println("ExitCode : " + exitCode);
 					
 	                // Add a small delay to ensure file is fully written
 	                Thread.sleep(500);
@@ -544,20 +560,36 @@ public class Bot extends ListenerAdapter {
 	            // Clear last.tmp before download so success is detectable even for duplicate filenames
 	            java.nio.file.Files.write(java.nio.file.Paths.get(projectRoot + "/src/tmp/last.tmp"), new byte[0]);
 
-	            // Run from src directory to ensure relative paths work
-	            ProcessBuilder pb = new ProcessBuilder("bash", scriptPath, "-p", currentUrl, "-m");
-	            pb.directory(new java.io.File(projectRoot, "src"));
-	            pb.redirectErrorStream(true);
-	            Process process = pb.start();
+	            // Run from src directory to ensure relative paths work.
+	            // Try without cookies first: cookies expire/get invalidated by YouTube
+	            // and would otherwise break every single download, not just age-restricted ones.
+	            int exitCode = -1;
+	            for (String[] extraArgs : new String[][] { {}, {"-m"} }) {
+	                java.util.List<String> cmdList = new java.util.ArrayList<>();
+	                cmdList.add("bash"); cmdList.add(scriptPath); cmdList.add("-p"); cmdList.add(currentUrl);
+	                for (String a : extraArgs) cmdList.add(a);
 
-	            java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(process.getInputStream()));
-	            String line;
-	            while ((line = reader.readLine()) != null) {
-	                System.out.println("[miaoudeur] " + line);
+	                ProcessBuilder pb = new ProcessBuilder(cmdList);
+	                pb.directory(new java.io.File(projectRoot, "src"));
+	                pb.redirectErrorStream(true);
+	                Process process = pb.start();
+
+	                java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(process.getInputStream()));
+	                String line;
+	                while ((line = reader.readLine()) != null) {
+	                    System.out.println("[miaoudeur] " + line);
+	                }
+
+	                exitCode = process.waitFor();
+	                System.out.println("ExitCode : " + exitCode);
+
+	                if (exitCode == 0) {
+	                    break;
+	                }
+	                if (extraArgs.length == 0) {
+	                    System.out.println("[miaoudeur] Retrying with cookies (-m) in case the playlist is age-restricted...");
+	                }
 	            }
-
-	            int exitCode = process.waitFor();
-	            System.out.println("ExitCode : " + exitCode);
 
 	            // Add a small delay to ensure file is fully written
 	            Thread.sleep(500);
