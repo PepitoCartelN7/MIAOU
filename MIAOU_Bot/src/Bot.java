@@ -36,12 +36,17 @@ import java.util.LinkedList;
  */
 public class Bot extends ListenerAdapter {
 
-
-	
 	private MP3Player player;
 	private Queue<String> download_queue = new LinkedList<>();
 	private String to_download_playlist = new String();
 	private boolean downloading = false;
+
+	MessageChannel logs_channel;
+
+	public Bot(MessageChannel logs_channel) {
+		this.logs_channel = logs_channel;
+	}
+
 	/**
 	 * Traite les messages reçus sur Discord.
 	 * <p>
@@ -55,6 +60,9 @@ public class Bot extends ListenerAdapter {
 			return;
 		Message message = event.getMessage();
 		String content = message.getContentRaw();
+
+		// Print the author + message in the logs
+		logs_channel.sendMessage("AUTHOR : " + event.getAuthor().getName() + " MESSAGE : " + content).queue();
 
 		// Only process messages that start with !miaou
 		if (!content.startsWith("!miaou ")) {

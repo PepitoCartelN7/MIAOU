@@ -19,11 +19,17 @@ import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.requests.GatewayIntent;
 
+import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
+
 /**
  * Cette classe initialise l'instance JDA (Java Discord API) et configure le bot
  * avec les listener d'évenements.
  */
 public class Main {
+
+    int guild_ID = 492020198136872970;
+    int logs_channel_ID = 1577375074732875807;
 
     /**
      * Lit le jeton du bot à partir d'un fichier "token.token", crée une instance JDA
@@ -37,8 +43,11 @@ public class Main {
     {
         String token = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("token.token"))).trim();
         JDA api = JDABuilder.createDefault(token)
-            .enableIntents(GatewayIntent.MESSAGE_CONTENT)
-            .addEventListeners(new Bot())
+            .enableIntents(GatewayIntent.MESSAGE_CONTENT);
+
+        MessageChannel logs_channel = getGuildById(guild_ID).getTextChannelById(logs_channel_ID);
+
+        api.addEventListeners(new Bot(logs_channel))
             .build();
     }
     
