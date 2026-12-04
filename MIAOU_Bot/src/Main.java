@@ -28,9 +28,6 @@ import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel;
  */
 public class Main {
 
-    int guild_ID = 492020198136872970;
-    int logs_channel_ID = 1577375074732875807;
-
     /**
      * Lit le jeton du bot à partir d'un fichier "token.token", crée une instance JDA
      * Qui enregistre le listener qui est décrit dans la classe Bot
@@ -42,12 +39,10 @@ public class Main {
     public static void main(String[] arguments) throws Exception
     {
         String token = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("token.token"))).trim();
+
         JDA api = JDABuilder.createDefault(token)
-            .enableIntents(GatewayIntent.MESSAGE_CONTENT);
-
-        MessageChannel logs_channel = getGuildById(guild_ID).getTextChannelById(logs_channel_ID);
-
-        api.addEventListeners(new Bot(logs_channel))
+            .enableIntents(GatewayIntent.MESSAGE_CONTENT)
+            .addEventListeners(new Bot())
             .build();
     }
     

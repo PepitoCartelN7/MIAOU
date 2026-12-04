@@ -28,6 +28,9 @@ import java.util.List;
 import java.util.Queue;
 import java.util.LinkedList;
 
+import net.dv8tion.jda.api.JDA;
+import net.dv8tion.jda.api.events.session.ReadyEvent;
+
 /**
  * Gestionnaire d'événements Discord pour le bot MIAOU.
  * <p>
@@ -41,10 +44,14 @@ public class Bot extends ListenerAdapter {
 	private String to_download_playlist = new String();
 	private boolean downloading = false;
 
-	MessageChannel logs_channel;
+    private String guild_ID = "492020198136872970";
+    private String logs_channel_ID = "1577375074732875807";
+	private MessageChannel logs_channel;
 
-	public Bot(MessageChannel logs_channel) {
-		this.logs_channel = logs_channel;
+	@Override
+	public void onReady(ReadyEvent event) {
+		this.logs_channel = event.getJDA().getGuildById(guild_ID).getTextChannelById(logs_channel_ID);
+		logs_channel.sendMessage("MIAOU online").queue();
 	}
 
 	/**
@@ -61,13 +68,13 @@ public class Bot extends ListenerAdapter {
 		Message message = event.getMessage();
 		String content = message.getContentRaw();
 
-		// Print the author + message in the logs
-		logs_channel.sendMessage("AUTHOR : " + event.getAuthor().getName() + " MESSAGE : " + content).queue();
-
 		// Only process messages that start with !miaou
 		if (!content.startsWith("!miaou ")) {
 			return;
 		}
+
+		// Print the author + message in the logs
+		logs_channel.sendMessage("AUTHOR : " + event.getAuthor().getName() + " MESSAGE : " + content).queue();
 
 		// Extract the command name from the message
 		String commandName = "";
