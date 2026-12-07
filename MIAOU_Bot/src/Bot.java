@@ -46,11 +46,14 @@ public class Bot extends ListenerAdapter {
 
     private String guild_ID = "492020198136872970";
     private String logs_channel_ID = "1577375074732875807";
+    private String miaou_channel_ID = "496439085569802260";
 	private MessageChannel logs_channel;
+	private MessageChannel miaou_channel;
 
 	@Override
 	public void onReady(ReadyEvent event) {
 		this.logs_channel = event.getJDA().getGuildById(guild_ID).getTextChannelById(logs_channel_ID);
+		this.miaou_channel = event.getJDA().getGuildById(guild_ID).getTextChannelById(miaou_channel_ID);
 		logs_channel.sendMessage("MIAOU online").queue();
 	}
 
@@ -251,7 +254,7 @@ public class Bot extends ListenerAdapter {
 	    }
 	
 	    if (player == null) {
-	        player = new MP3Player(channel);
+	        player = new MP3Player(miaou_channel);
 	    }
 	
 	    if (player.isPlayingPreset()) {
